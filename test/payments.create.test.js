@@ -20,16 +20,17 @@ describe('POST /payments', () => {
   });
 
   describe('success', () => {
-    it('returns 201 with id and status pending', async () => {
+    it('returns 201 with id and status authorized for the success card', async () => {
       const res = await post(app, VALID_BODY);
 
       expect(res.status).toBe(201);
       expect(res.body).toEqual({
         id: expect.stringMatching(/^pay_[0-9a-f-]{36}$/),
-        status: 'pending',
+        status: 'authorized',
         amount: 1050,
         currency: 'EUR',
         card: { last4: '4242' },
+        failure_code: null,
         created_at: '2026-12-22T10:00:00.000Z',
         updated_at: '2026-12-22T10:00:00.000Z',
       });
@@ -190,7 +191,7 @@ describe('POST /payments', () => {
     it.each([
       ['amount', { ...VALID_BODY, amount: 1051 }],
       ['currency', { ...VALID_BODY, currency: 'USD' }],
-      ['card', { ...VALID_BODY, card: { number: '4000000000000002' } }],
+      ['card', { ...VALID_BODY, card: { number: '4000000000009995' } }],
     ])('returns 422 for the same key with a different %s', async (_label, body) => {
       await post(app, VALID_BODY, 'same-key');
       const res = await post(app, body, 'same-key');

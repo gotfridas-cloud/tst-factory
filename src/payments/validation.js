@@ -1,5 +1,6 @@
 const { ApiError } = require('../errors');
 const { isLuhnValid } = require('./luhn');
+const { lookupTestCard } = require('./processor');
 
 const CURRENCIES = ['EUR', 'USD', 'GBP'];
 const MAX_IDEMPOTENCY_KEY_LENGTH = 255;
@@ -44,6 +45,14 @@ function validateCreatePayment(body) {
   }
   if (!/^\d{12,19}$/.test(card.number) || !isLuhnValid(card.number)) {
     throw new ApiError(400, 'invalid_card', 'card.number must be a valid card number of 12 to 19 digits.');
+  }
+
+  if (!lookupTestCard(card.number)) {
+    throw new ApiError(
+      400,
+      'unsupported_card',
+      'card.number is not a sandbox test card. See the README for the supported test cards.',
+    );
   }
 
   return { amount, currency, cardNumber: card.number };

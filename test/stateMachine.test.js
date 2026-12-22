@@ -17,7 +17,7 @@ const isAllowed = (from, to) => ALLOWED.some(([f, t]) => f === from && t === to)
 const ALL_PAIRS = STATUSES.flatMap((from) => STATUSES.map((to) => [from, to]));
 const DISALLOWED = ALL_PAIRS.filter(([from, to]) => !isAllowed(from, to));
 
-const INPUT = { amount: 1000, currency: 'EUR', cardNumber: '4242424242424242' };
+const INPUT = { amount: 1000, currency: 'EUR' };
 
 // Puts a fresh payment into `status` by walking the allowed path to it.
 const PATH_TO = {
@@ -31,11 +31,22 @@ const PATH_TO = {
 
 function paymentIn(status) {
   let clock = 0;
+  const store = createPaymentStore();
   const service = createPaymentService({
-    store: createPaymentStore(),
+    store,
     now: () => new Date(Date.UTC(2026, 11, 22, 10, 0, clock++)),
   });
-  const { payment } = service.createPayment(`key-${status}`, INPUT);
+  // Seeded directly so the test card's processing outcome doesn't pick the starting status.
+  const payment = store.save({
+    id: `pay_${status}`,
+    status: 'pending',
+    amount: INPUT.amount,
+    currency: INPUT.currency,
+    card: { last4: '4242' },
+    failure_code: null,
+    created_at: new Date(Date.UTC(2026, 11, 22, 9)).toISOString(),
+    updated_at: new Date(Date.UTC(2026, 11, 22, 9)).toISOString(),
+  });
   for (const step of PATH_TO[status]) service.transition(payment.id, step);
   return { service, payment };
 }
