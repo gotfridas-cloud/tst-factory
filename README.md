@@ -78,7 +78,7 @@ curl -i -X POST http://localhost:3000/payments \
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
 
-{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"pending","amount":1050,"currency":"EUR","card":{"last4":"4242"},"created_at":"2026-12-22T08:36:44.085Z"}
+{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"pending","amount":1050,"currency":"EUR","card":{"last4":"4242"},"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
 ```
 
 The full card number is never stored or returned. Only the last 4 digits are kept.
@@ -101,8 +101,27 @@ curl -i http://localhost:3000/payments/pay_eb6035bb-72f3-4d08-bf01-78c8a8950793
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 
-{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"pending","amount":1050,"currency":"EUR","card":{"last4":"4242"},"created_at":"2026-12-22T08:36:44.085Z"}
+{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"pending","amount":1050,"currency":"EUR","card":{"last4":"4242"},"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
 ```
+
+### Payment statuses
+
+```text
+pending ──> authorized ──> captured
+   │            └────────> voided
+   ├──────> failed
+   └──────> requires_action ──> authorized
+                    └─────────> failed
+```
+
+| From | Allowed next statuses |
+|---|---|
+| `pending` | `authorized`, `failed`, `requires_action` |
+| `requires_action` | `authorized`, `failed` |
+| `authorized` | `captured`, `voided` |
+| `captured`, `failed`, `voided` | none (final) |
+
+Any other transition is rejected with `409` and `invalid_state_transition`. Each change updates the payment's `updated_at`.
 
 ### Card data
 
@@ -126,6 +145,7 @@ Errors return a JSON body with a machine-readable `code`:
 | 400 | `idempotency_key_missing` | The `Idempotency-Key` header is missing or blank |
 | 400 | `idempotency_key_invalid` | The `Idempotency-Key` header is longer than 255 characters |
 | 404 | `payment_not_found` | No payment has the requested id |
+| 409 | `invalid_state_transition` | The payment's current status doesn't allow the requested change |
 | 422 | `idempotency_key_reused` | The `Idempotency-Key` was already used with a different body |
 | 500 | `internal_error` | Unexpected server error |
 

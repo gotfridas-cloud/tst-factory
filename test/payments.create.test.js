@@ -31,6 +31,7 @@ describe('POST /payments', () => {
         currency: 'EUR',
         card: { last4: '4242' },
         created_at: '2026-12-22T10:00:00.000Z',
+        updated_at: '2026-12-22T10:00:00.000Z',
       });
     });
 
