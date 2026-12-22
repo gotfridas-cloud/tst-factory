@@ -58,4 +58,11 @@ function validateCreatePayment(body) {
   return { amount, currency, cardNumber: card.number };
 }
 
-module.exports = { CURRENCIES, validateIdempotencyKey, validateCreatePayment };
+function validateThreeDsResult(body) {
+  if (!isPlainObject(body) || !['success', 'fail'].includes(body.result)) {
+    throw new ApiError(400, 'invalid_3ds_result', 'result must be "success" or "fail".');
+  }
+  return body.result;
+}
+
+module.exports = { CURRENCIES, validateIdempotencyKey, validateCreatePayment, validateThreeDsResult };

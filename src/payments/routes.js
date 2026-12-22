@@ -1,5 +1,9 @@
 const express = require('express');
-const { validateIdempotencyKey, validateCreatePayment } = require('./validation');
+const {
+  validateIdempotencyKey,
+  validateCreatePayment,
+  validateThreeDsResult,
+} = require('./validation');
 
 function paymentsRouter({ service }) {
   const router = express.Router();
@@ -13,6 +17,11 @@ function paymentsRouter({ service }) {
 
   router.get('/:id', (req, res) => {
     res.status(200).json(service.getPayment(req.params.id));
+  });
+
+  router.post('/:id/3ds', (req, res) => {
+    const result = validateThreeDsResult(req.body);
+    res.status(200).json(service.completeThreeDs(req.params.id, result));
   });
 
   return router;

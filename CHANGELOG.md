@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- PAY-6: 3-D Secure: the 3DS test card returns `requires_action` with `redirect_url` and `three_ds`; `POST /payments/{id}/3ds` with `result=success|fail` moves the payment to `authorized` or `failed`; incomplete challenges fail after 10 minutes (`three_ds_expired`); completing twice returns `409 three_ds_already_completed`. New `THREE_DS_REDIRECT_BASE_URL` setting.
 - PAY-5: Test cards: `4242424242424242` (authorized), `4000000000009995` (failed, `insufficient_funds`), `4000000000003220` (requires 3-D Secure), `4000000000000119` (`502 processor_unavailable`, nothing stored). Payments have a `failure_code` field. Other card numbers return `400 unsupported_card`.
 - PAY-4: Payment state machine (`pending->authorized->captured`, `pending->failed`, `authorized->voided`, `pending->requires_action->authorized|failed`); any other transition returns `409 invalid_state_transition`. Payments now include `updated_at`.
 - PAY-3: `GET /payments/{id}` returns the full payment (`200`) or `404 payment_not_found`. Tests confirm only the last 4 card digits appear in responses and console output.

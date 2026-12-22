@@ -21,7 +21,12 @@ npm install
 npm start
 ```
 
-The server listens on port 3000. Set the `PORT` environment variable to use another port.
+The server listens on port 3000. Configuration comes from environment variables:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `3000` | HTTP port |
+| `THREE_DS_REDIRECT_BASE_URL` | `https://3ds.sandbox.invalid/challenge` | Base of the simulated 3-D Secure `redirect_url` (the payment id is appended) |
 
 Check that it's running:
 
@@ -52,6 +57,7 @@ GitHub Actions runs `npm run lint` and `npm test` on Node.js 20 for every pull r
 | GET | `/health` | Returns `200` with `{"status":"ok"}` |
 | POST | `/payments` | Creates a payment |
 | GET | `/payments/{id}` | Returns a payment |
+| POST | `/payments/{id}/3ds` | Completes a 3-D Secure challenge |
 
 ### POST /payments
 
@@ -80,7 +86,7 @@ curl -i -X POST http://localhost:3000/payments \
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
 
-{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"authorized","amount":1050,"currency":"EUR","card":{"last4":"4242"},"failure_code":null,"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
+{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"authorized","amount":1050,"currency":"EUR","card":{"last4":"4242"},"failure_code":null,"redirect_url":null,"three_ds":null,"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
 ```
 
 The full card number is never stored or returned. Only the last 4 digits are kept.
@@ -103,8 +109,39 @@ curl -i http://localhost:3000/payments/pay_eb6035bb-72f3-4d08-bf01-78c8a8950793
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 
-{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"authorized","amount":1050,"currency":"EUR","card":{"last4":"4242"},"failure_code":null,"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
+{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"authorized","amount":1050,"currency":"EUR","card":{"last4":"4242"},"failure_code":null,"redirect_url":null,"three_ds":null,"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
 ```
+
+### 3-D Secure
+
+The 3-D Secure test card (`4000000000003220`) creates a payment with `status: "requires_action"`, a `redirect_url`, and a `three_ds` object:
+
+```json
+{
+  "id": "pay_…",
+  "status": "requires_action",
+  "redirect_url": "https://3ds.sandbox.invalid/challenge/pay_…",
+  "three_ds": { "status": "pending", "expires_at": "2026-12-22T10:10:00.000Z", "completed_at": null }
+}
+```
+
+The sandbox doesn't host a challenge page. `redirect_url` shows where a real bank page would be (set the base with `THREE_DS_REDIRECT_BASE_URL`). Finish the challenge by posting its result:
+
+```sh
+curl -i -X POST http://localhost:3000/payments/pay_…/3ds \
+  -H "Content-Type: application/json" \
+  -d '{"result":"success"}'
+```
+
+| `result` | Payment status | `three_ds.status` | `failure_code` |
+|---|---|---|---|
+| `success` | `authorized` | `succeeded` | `null` |
+| `fail` | `failed` | `failed` | `three_ds_failed` |
+| (no result within 10 minutes) | `failed` | `expired` | `three_ds_expired` |
+
+`POST /payments/{id}/3ds` returns `200` with the updated payment. It returns `409` if the challenge was already completed (`three_ds_already_completed`), has expired (`three_ds_expired`), or the payment never needed 3-D Secure (`three_ds_not_required`).
+
+Other payments have `redirect_url: null` and `three_ds: null`.
 
 ### Test cards
 
@@ -156,10 +193,14 @@ Errors return a JSON body with a machine-readable `code`:
 | 400 | `invalid_currency` | `currency` is not `EUR`, `USD` or `GBP` |
 | 400 | `invalid_card` | `card.number` is missing, not 12–19 digits, or fails the Luhn check |
 | 400 | `unsupported_card` | `card.number` is a valid card number but not one of the test cards |
+| 400 | `invalid_3ds_result` | `result` is not `success` or `fail` |
 | 400 | `idempotency_key_missing` | The `Idempotency-Key` header is missing or blank |
 | 400 | `idempotency_key_invalid` | The `Idempotency-Key` header is longer than 255 characters |
 | 404 | `payment_not_found` | No payment has the requested id |
 | 409 | `invalid_state_transition` | The payment's current status doesn't allow the requested change |
+| 409 | `three_ds_not_required` | The payment doesn't use 3-D Secure |
+| 409 | `three_ds_already_completed` | The 3-D Secure challenge was already completed |
+| 409 | `three_ds_expired` | The 3-D Secure challenge expired (10 minutes) and the payment failed |
 | 422 | `idempotency_key_reused` | The `Idempotency-Key` was already used with a different body |
 | 500 | `internal_error` | Unexpected server error |
 | 502 | `processor_unavailable` | Simulated processor outage (test card `4000000000000119`). Nothing is stored. |
