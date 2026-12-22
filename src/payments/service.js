@@ -38,7 +38,15 @@ function createPaymentService({ store, now = () => new Date() }) {
     return { payment, replayed: false };
   }
 
-  return { createPayment };
+  function getPayment(id) {
+    const payment = store.get(id);
+    if (!payment) {
+      throw new ApiError(404, 'payment_not_found', `No payment exists with id ${id}.`);
+    }
+    return payment;
+  }
+
+  return { createPayment, getPayment };
 }
 
 module.exports = { createPaymentService };

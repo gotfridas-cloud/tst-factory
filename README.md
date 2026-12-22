@@ -51,6 +51,7 @@ GitHub Actions runs `npm run lint` and `npm test` on Node.js 20 for every pull r
 |---|---|---|
 | GET | `/health` | Returns `200` with `{"status":"ok"}` |
 | POST | `/payments` | Creates a payment |
+| GET | `/payments/{id}` | Returns a payment |
 
 ### POST /payments
 
@@ -88,6 +89,25 @@ The full card number is never stored or returned. Only the last 4 digits are kep
 - Same `Idempotency-Key` and a different body: `422` with `idempotency_key_reused`.
 - A request rejected with `400` does not use up its key.
 
+### GET /payments/{id}
+
+Returns the full payment with `200`, or `404` with `payment_not_found` if no payment has that id.
+
+```sh
+curl -i http://localhost:3000/payments/pay_eb6035bb-72f3-4d08-bf01-78c8a8950793
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"pending","amount":1050,"currency":"EUR","card":{"last4":"4242"},"created_at":"2026-12-22T08:36:44.085Z"}
+```
+
+### Card data
+
+Only the last 4 digits of a card number are ever returned or logged. The full number is used to validate the request, then dropped. The service doesn't log request bodies.
+
 ## Errors
 
 Errors return a JSON body with a machine-readable `code`:
@@ -105,6 +125,7 @@ Errors return a JSON body with a machine-readable `code`:
 | 400 | `invalid_card` | `card.number` is missing, not 12–19 digits, or fails the Luhn check |
 | 400 | `idempotency_key_missing` | The `Idempotency-Key` header is missing or blank |
 | 400 | `idempotency_key_invalid` | The `Idempotency-Key` header is longer than 255 characters |
+| 404 | `payment_not_found` | No payment has the requested id |
 | 422 | `idempotency_key_reused` | The `Idempotency-Key` was already used with a different body |
 | 500 | `internal_error` | Unexpected server error |
 

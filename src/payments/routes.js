@@ -11,6 +11,10 @@ function paymentsRouter({ service }) {
     res.status(201).json(payment);
   });
 
+  router.get('/:id', (req, res) => {
+    res.status(200).json(service.getPayment(req.params.id));
+  });
+
   return router;
 }
 
