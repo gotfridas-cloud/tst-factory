@@ -4,8 +4,15 @@ const { createPaymentStore } = require('./payments/store');
 const { createPaymentService } = require('./payments/service');
 const { paymentsRouter } = require('./payments/routes');
 const { loadConfig } = require('./config');
+const { createWebhookDispatcher, statusChangedEvent } = require('./webhooks');
 
-function createApp({ store = createPaymentStore(), now, scheduler, config = loadConfig() } = {}) {
+function createApp({
+  store = createPaymentStore(),
+  now,
+  scheduler,
+  config = loadConfig(),
+  webhookOptions = {},
+} = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json());
@@ -16,6 +23,14 @@ function createApp({ store = createPaymentStore(), now, scheduler, config = load
     scheduler,
     threeDsRedirectBaseUrl: config.threeDsRedirectBaseUrl,
   });
+
+  const webhooks = createWebhookDispatcher({
+    url: config.webhookUrl,
+    secret: config.webhookSecret,
+    ...webhookOptions,
+  });
+  service.onStatusChange((change) => webhooks.send(statusChangedEvent(change, now), change.payment.id));
+  app.locals.webhooks = webhooks;
 
   app.get('/health', (req, res) => {
     res.status(200).json({ status: 'ok' });

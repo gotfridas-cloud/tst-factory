@@ -27,6 +27,8 @@ The server listens on port 3000. Configuration comes from environment variables:
 |---|---|---|
 | `PORT` | `3000` | HTTP port |
 | `THREE_DS_REDIRECT_BASE_URL` | `https://3ds.sandbox.invalid/challenge` | Base of the simulated 3-D Secure `redirect_url` (the payment id is appended) |
+| `WEBHOOK_URL` | (unset: webhooks off) | URL that receives [webhook](#webhooks) events |
+| `WEBHOOK_SECRET` | (unset) | Key for the webhook HMAC-SHA256 signature. Required when `WEBHOOK_URL` is set. |
 
 Check that it's running:
 
@@ -167,6 +169,53 @@ curl -i -X POST http://localhost:3000/payments/pay_…/void
 ```
 
 Concurrent requests are applied one at a time, so concurrent captures can never capture more than the authorized amount: only the first succeeds, and the rest get `409`.
+
+### Webhooks
+
+Set `WEBHOOK_URL` and `WEBHOOK_SECRET` to receive an event on every payment status change (including the change made while a payment is created, such as `pending` → `authorized`). Webhooks are off when `WEBHOOK_URL` is unset. The server refuses to start if `WEBHOOK_URL` is set without `WEBHOOK_SECRET`.
+
+Each event is a `POST` with a JSON body:
+
+```json
+{
+  "id": "evt_5038de60-a305-449b-a3e6-1f98064ae9af",
+  "type": "payment.status_changed",
+  "created_at": "2026-12-22T10:00:00.000Z",
+  "data": {
+    "previous_status": "pending",
+    "status": "authorized",
+    "payment": { "id": "pay_…", "status": "authorized", "amount": 1050, "currency": "EUR", "card": { "last4": "4242" }, "…": "…" }
+  }
+}
+```
+
+`data.payment` is the payment as it was right after the change.
+
+Headers:
+
+| Header | Value |
+|---|---|
+| `X-Webhook-Signature` | `sha256=` followed by the hex HMAC-SHA256 of the raw request body, keyed with `WEBHOOK_SECRET` |
+| `X-Webhook-Id` | The event id. It stays the same across retries, so you can use it to ignore duplicates. |
+
+Verifying a signature in Node.js:
+
+```js
+const crypto = require('node:crypto');
+
+function isValid(rawBody, signatureHeader, secret) {
+  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+  return signatureHeader.length === expected.length
+    && crypto.timingSafeEqual(Buffer.from(signatureHeader), Buffer.from(expected));
+}
+```
+
+Delivery:
+
+- Any `2xx` response counts as delivered, and the event is never sent again.
+- Any other response (including redirects, which aren't followed), a network error, or no response within 5 seconds is retried up to 3 times, after 1, 2 and 4 seconds. After the 4th failed attempt the event is dropped and a warning is logged.
+- Events for the same payment are delivered in order. A later event waits until the earlier one is delivered or dropped.
+- Delivery happens in the background and never delays or changes API responses.
 
 ### Test cards
 
