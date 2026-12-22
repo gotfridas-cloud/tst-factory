@@ -1,7 +1,8 @@
 const { createApp } = require('./app');
+const { loadConfig } = require('./config');
 
-const port = Number(process.env.PORT) || 3000;
+const config = loadConfig();
 
-createApp().listen(port, () => {
-  console.log(`Payments Sandbox API listening on port ${port}`);
+createApp({ config }).listen(config.port, () => {
+  console.log(`Payments Sandbox API listening on port ${config.port}`);
 });

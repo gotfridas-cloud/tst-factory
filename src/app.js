@@ -3,13 +3,19 @@ const { ApiError, errorBody } = require('./errors');
 const { createPaymentStore } = require('./payments/store');
 const { createPaymentService } = require('./payments/service');
 const { paymentsRouter } = require('./payments/routes');
+const { loadConfig } = require('./config');
 
-function createApp({ store = createPaymentStore(), now } = {}) {
+function createApp({ store = createPaymentStore(), now, scheduler, config = loadConfig() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json());
 
-  const service = createPaymentService({ store, now });
+  const service = createPaymentService({
+    store,
+    now,
+    scheduler,
+    threeDsRedirectBaseUrl: config.threeDsRedirectBaseUrl,
+  });
 
   app.get('/health', (req, res) => {
     res.status(200).json({ status: 'ok' });
