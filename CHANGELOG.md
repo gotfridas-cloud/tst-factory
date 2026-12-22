@@ -9,5 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- PAY-2: `POST /payments` with validation (integer minor-unit amount, EUR/USD/GBP, Luhn-checked card number), machine-readable `400` error codes, and `Idempotency-Key` handling (same body returns the original payment, different body returns `422 idempotency_key_reused`). Only the last 4 card digits are kept.
 - PAY-1: Express app scaffold with `npm start` / `npm test` / `npm run lint`, `GET /health` (200), Jest + Supertest, ESLint, GitHub Actions CI (lint + tests on Node.js 20 for every PR), required `lint-and-test` check on `main`, and README setup and run steps.
 - PAY-0: Repository workflow: `CONTRIBUTING.md` with the Definition of Done, pull request template, this changelog, `docs/agent-log.md`, and branch protection on `main` (pull request required).
