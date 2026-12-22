@@ -58,6 +58,8 @@ GitHub Actions runs `npm run lint` and `npm test` on Node.js 20 for every pull r
 | POST | `/payments` | Creates a payment |
 | GET | `/payments/{id}` | Returns a payment |
 | POST | `/payments/{id}/3ds` | Completes a 3-D Secure challenge |
+| POST | `/payments/{id}/capture` | Captures an authorized payment (full or partial) |
+| POST | `/payments/{id}/void` | Voids an authorized payment |
 
 ### POST /payments
 
@@ -86,7 +88,7 @@ curl -i -X POST http://localhost:3000/payments \
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
 
-{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"authorized","amount":1050,"currency":"EUR","card":{"last4":"4242"},"failure_code":null,"redirect_url":null,"three_ds":null,"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
+{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"authorized","amount":1050,"currency":"EUR","card":{"last4":"4242"},"captured_amount":null,"failure_code":null,"redirect_url":null,"three_ds":null,"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
 ```
 
 The full card number is never stored or returned. Only the last 4 digits are kept.
@@ -109,7 +111,7 @@ curl -i http://localhost:3000/payments/pay_eb6035bb-72f3-4d08-bf01-78c8a8950793
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 
-{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"authorized","amount":1050,"currency":"EUR","card":{"last4":"4242"},"failure_code":null,"redirect_url":null,"three_ds":null,"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
+{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"authorized","amount":1050,"currency":"EUR","card":{"last4":"4242"},"captured_amount":null,"failure_code":null,"redirect_url":null,"three_ds":null,"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
 ```
 
 ### 3-D Secure
@@ -142,6 +144,29 @@ curl -i -X POST http://localhost:3000/payments/pay_…/3ds \
 `POST /payments/{id}/3ds` returns `200` with the updated payment. It returns `409` if the challenge was already completed (`three_ds_already_completed`), has expired (`three_ds_expired`), or the payment never needed 3-D Secure (`three_ds_not_required`).
 
 Other payments have `redirect_url: null` and `three_ds: null`.
+
+### Capture and void
+
+`POST /payments/{id}/capture` captures an `authorized` payment and returns `200` with the payment (`status: "captured"`, `captured_amount`).
+
+- No body, or `{}`: captures the full authorized amount.
+- `{"amount": 2500}`: captures part of it. The amount must be a positive integer in minor units and can't be more than the authorized `amount` (`400 amount_exceeds_authorized`).
+- A payment can be captured once. A second capture returns `409 payment_already_captured`, even after a partial capture.
+- Capturing a payment that isn't `authorized` returns `409 invalid_state_transition`.
+
+```sh
+curl -i -X POST http://localhost:3000/payments/pay_…/capture \
+  -H "Content-Type: application/json" \
+  -d '{"amount":2500}'
+```
+
+`POST /payments/{id}/void` voids an `authorized` payment (`status: "voided"`). Any other status returns `409 invalid_state_transition`.
+
+```sh
+curl -i -X POST http://localhost:3000/payments/pay_…/void
+```
+
+Concurrent requests are applied one at a time, so concurrent captures can never capture more than the authorized amount: only the first succeeds, and the rest get `409`.
 
 ### Test cards
 
@@ -189,15 +214,17 @@ Errors return a JSON body with a machine-readable `code`:
 |---|---|---|
 | 400 | `invalid_json` | The body is not valid JSON |
 | 400 | `invalid_request` | The body is not a JSON object, or could not be read |
-| 400 | `invalid_amount` | `amount` is missing, not an integer, or not greater than 0 |
+| 400 | `invalid_amount` | `amount` is missing (create), not an integer, or not greater than 0 |
 | 400 | `invalid_currency` | `currency` is not `EUR`, `USD` or `GBP` |
 | 400 | `invalid_card` | `card.number` is missing, not 12–19 digits, or fails the Luhn check |
 | 400 | `unsupported_card` | `card.number` is a valid card number but not one of the test cards |
+| 400 | `amount_exceeds_authorized` | The capture amount is more than the authorized amount |
 | 400 | `invalid_3ds_result` | `result` is not `success` or `fail` |
 | 400 | `idempotency_key_missing` | The `Idempotency-Key` header is missing or blank |
 | 400 | `idempotency_key_invalid` | The `Idempotency-Key` header is longer than 255 characters |
 | 404 | `payment_not_found` | No payment has the requested id |
 | 409 | `invalid_state_transition` | The payment's current status doesn't allow the requested change |
+| 409 | `payment_already_captured` | The payment was already captured |
 | 409 | `three_ds_not_required` | The payment doesn't use 3-D Secure |
 | 409 | `three_ds_already_completed` | The 3-D Secure challenge was already completed |
 | 409 | `three_ds_expired` | The 3-D Secure challenge expired (10 minutes) and the payment failed |

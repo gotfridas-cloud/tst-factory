@@ -65,4 +65,22 @@ function validateThreeDsResult(body) {
   return body.result;
 }
 
-module.exports = { CURRENCIES, validateIdempotencyKey, validateCreatePayment, validateThreeDsResult };
+function validateCaptureBody(body) {
+  if (body === undefined) return { amount: undefined };
+  if (!isPlainObject(body)) {
+    throw new ApiError(400, 'invalid_request', 'The request body must be a JSON object.');
+  }
+  const { amount } = body;
+  if (amount !== undefined && (!Number.isSafeInteger(amount) || amount <= 0)) {
+    throw new ApiError(400, 'invalid_amount', 'amount must be a positive integer in minor units.');
+  }
+  return { amount };
+}
+
+module.exports = {
+  CURRENCIES,
+  validateIdempotencyKey,
+  validateCreatePayment,
+  validateThreeDsResult,
+  validateCaptureBody,
+};

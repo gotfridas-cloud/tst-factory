@@ -26,6 +26,7 @@ describe('GET /payments/:id', () => {
       amount: 2500,
       currency: 'GBP',
       card: { last4: '4242' },
+      captured_amount: null,
       failure_code: null,
       redirect_url: null,
       three_ds: null,

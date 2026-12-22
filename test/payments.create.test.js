@@ -30,6 +30,7 @@ describe('POST /payments', () => {
         amount: 1050,
         currency: 'EUR',
         card: { last4: '4242' },
+        captured_amount: null,
         failure_code: null,
         redirect_url: null,
         three_ds: null,
