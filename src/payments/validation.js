@@ -1,0 +1,52 @@
+const { ApiError } = require('../errors');
+const { isLuhnValid } = require('./luhn');
+
+const CURRENCIES = ['EUR', 'USD', 'GBP'];
+const MAX_IDEMPOTENCY_KEY_LENGTH = 255;
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function validateIdempotencyKey(key) {
+  if (key === undefined || key.trim() === '') {
+    throw new ApiError(400, 'idempotency_key_missing', 'The Idempotency-Key header is required.');
+  }
+  if (key.length > MAX_IDEMPOTENCY_KEY_LENGTH) {
+    throw new ApiError(
+      400,
+      'idempotency_key_invalid',
+      `The Idempotency-Key header must be at most ${MAX_IDEMPOTENCY_KEY_LENGTH} characters.`,
+    );
+  }
+  return key;
+}
+
+function validateCreatePayment(body) {
+  if (!isPlainObject(body)) {
+    throw new ApiError(400, 'invalid_request', 'The request body must be a JSON object.');
+  }
+
+  const { amount, currency, card } = body;
+
+  // Amounts are integer minor units; isSafeInteger rejects fractions, strings and values
+  // too large to represent exactly.
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    throw new ApiError(400, 'invalid_amount', 'amount must be a positive integer in minor units.');
+  }
+
+  if (!CURRENCIES.includes(currency)) {
+    throw new ApiError(400, 'invalid_currency', `currency must be one of ${CURRENCIES.join(', ')}.`);
+  }
+
+  if (!isPlainObject(card) || typeof card.number !== 'string') {
+    throw new ApiError(400, 'invalid_card', 'card.number must be a string of digits.');
+  }
+  if (!/^\d{12,19}$/.test(card.number) || !isLuhnValid(card.number)) {
+    throw new ApiError(400, 'invalid_card', 'card.number must be a valid card number of 12 to 19 digits.');
+  }
+
+  return { amount, currency, cardNumber: card.number };
+}
+
+module.exports = { CURRENCIES, validateIdempotencyKey, validateCreatePayment };

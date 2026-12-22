@@ -50,6 +50,63 @@ GitHub Actions runs `npm run lint` and `npm test` on Node.js 20 for every pull r
 | Method | Path | Description |
 |---|---|---|
 | GET | `/health` | Returns `200` with `{"status":"ok"}` |
+| POST | `/payments` | Creates a payment |
+
+### POST /payments
+
+Creates a payment. Requires an `Idempotency-Key` header (1–255 characters).
+
+Request body:
+
+| Field | Type | Rules |
+|---|---|---|
+| `amount` | integer | Amount in minor units (cents, pence), greater than 0. Fractions and strings are rejected. |
+| `currency` | string | `EUR`, `USD` or `GBP` (uppercase) |
+| `card.number` | string | 12–19 digits, no spaces, must pass the Luhn check |
+
+Unknown fields are ignored.
+
+```sh
+curl -i -X POST http://localhost:3000/payments \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1001" \
+  -d '{"amount":1050,"currency":"EUR","card":{"number":"4242424242424242"}}'
+```
+
+```http
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+
+{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"pending","amount":1050,"currency":"EUR","card":{"last4":"4242"},"created_at":"2026-12-22T08:36:44.085Z"}
+```
+
+The full card number is never stored or returned. Only the last 4 digits are kept.
+
+**Idempotency**
+
+- Same `Idempotency-Key` and same body (`amount`, `currency`, `card.number`): returns the original payment with `201`. No new payment is created.
+- Same `Idempotency-Key` and a different body: `422` with `idempotency_key_reused`.
+- A request rejected with `400` does not use up its key.
+
+## Errors
+
+Errors return a JSON body with a machine-readable `code`:
+
+```json
+{"error":{"code":"invalid_amount","message":"amount must be a positive integer in minor units."}}
+```
+
+| HTTP | Code | When |
+|---|---|---|
+| 400 | `invalid_json` | The body is not valid JSON |
+| 400 | `invalid_request` | The body is not a JSON object, or could not be read |
+| 400 | `invalid_amount` | `amount` is missing, not an integer, or not greater than 0 |
+| 400 | `invalid_currency` | `currency` is not `EUR`, `USD` or `GBP` |
+| 400 | `invalid_card` | `card.number` is missing, not 12–19 digits, or fails the Luhn check |
+| 400 | `idempotency_key_missing` | The `Idempotency-Key` header is missing or blank |
+| 400 | `idempotency_key_invalid` | The `Idempotency-Key` header is longer than 255 characters |
+| 422 | `idempotency_key_reused` | The `Idempotency-Key` was already used with a different body |
+| 500 | `internal_error` | Unexpected server error |
 
 ## Contributing
 
