@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const { ApiError } = require('../errors');
 const { assertTransition } = require('./stateMachine');
+const { lookupTestCard } = require('./processor');
 
 // The fingerprint lets a retried request be compared with the original without keeping the
 // full card number anywhere in memory.
@@ -32,6 +33,16 @@ function createPaymentService({ store, now = () => new Date() }) {
       return { payment: store.get(existing.paymentId), replayed: true };
     }
 
+    const card = lookupTestCard(input.cardNumber);
+    if (card.outcome === 'processor_error') {
+      // Nothing is stored, so the client can retry with the same Idempotency-Key.
+      throw new ApiError(
+        502,
+        'processor_unavailable',
+        'The payment processor is unavailable. Retry the request later.',
+      );
+    }
+
     const timestamp = now().toISOString();
     const payment = {
       id: `pay_${crypto.randomUUID()}`,
@@ -39,11 +50,21 @@ function createPaymentService({ store, now = () => new Date() }) {
       amount: input.amount,
       currency: input.currency,
       card: { last4: input.cardNumber.slice(-4) },
+      failure_code: null,
       created_at: timestamp,
       updated_at: timestamp,
     };
     store.save(payment);
     store.saveIdempotencyRecord(idempotencyKey, { requestHash, paymentId: payment.id });
+
+    if (card.outcome === 'succeeded') {
+      transition(payment.id, 'authorized');
+    } else if (card.outcome === 'declined') {
+      transition(payment.id, 'failed', { failure_code: card.declineCode });
+    } else if (card.outcome === 'requires_3ds') {
+      transition(payment.id, 'requires_action');
+    }
+
     return { payment, replayed: false };
   }
 

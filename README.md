@@ -63,9 +63,11 @@ Request body:
 |---|---|---|
 | `amount` | integer | Amount in minor units (cents, pence), greater than 0. Fractions and strings are rejected. |
 | `currency` | string | `EUR`, `USD` or `GBP` (uppercase) |
-| `card.number` | string | 12–19 digits, no spaces, must pass the Luhn check |
+| `card.number` | string | One of the [test cards](#test-cards) (digits only, no spaces) |
 
 Unknown fields are ignored.
+
+The payment is processed before the response is sent, so the `201` response already shows the outcome for the card used: `authorized`, `failed` (with a `failure_code`), or `requires_action`. A processor outage returns `502` and creates no payment.
 
 ```sh
 curl -i -X POST http://localhost:3000/payments \
@@ -78,7 +80,7 @@ curl -i -X POST http://localhost:3000/payments \
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
 
-{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"pending","amount":1050,"currency":"EUR","card":{"last4":"4242"},"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
+{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"authorized","amount":1050,"currency":"EUR","card":{"last4":"4242"},"failure_code":null,"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
 ```
 
 The full card number is never stored or returned. Only the last 4 digits are kept.
@@ -101,8 +103,19 @@ curl -i http://localhost:3000/payments/pay_eb6035bb-72f3-4d08-bf01-78c8a8950793
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 
-{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"pending","amount":1050,"currency":"EUR","card":{"last4":"4242"},"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
+{"id":"pay_eb6035bb-72f3-4d08-bf01-78c8a8950793","status":"authorized","amount":1050,"currency":"EUR","card":{"last4":"4242"},"failure_code":null,"created_at":"2026-12-22T08:36:44.085Z","updated_at":"2026-12-22T08:36:44.085Z"}
 ```
+
+### Test cards
+
+Only these card numbers are accepted. Any other number returns `400`: `unsupported_card` if it is a valid card number, or `invalid_card` if it isn't.
+
+| Card number | Result |
+|---|---|
+| `4242424242424242` | Always succeeds: `201`, `status: "authorized"` |
+| `4000000000009995` | Declined, insufficient funds: `201`, `status: "failed"`, `failure_code: "insufficient_funds"` |
+| `4000000000003220` | Triggers 3-D Secure: `201`, `status: "requires_action"` |
+| `4000000000000119` | Simulated processor outage: `502` with `processor_unavailable`. No payment is stored and the `Idempotency-Key` isn't used up, so the request can be retried. |
 
 ### Payment statuses
 
@@ -142,12 +155,14 @@ Errors return a JSON body with a machine-readable `code`:
 | 400 | `invalid_amount` | `amount` is missing, not an integer, or not greater than 0 |
 | 400 | `invalid_currency` | `currency` is not `EUR`, `USD` or `GBP` |
 | 400 | `invalid_card` | `card.number` is missing, not 12–19 digits, or fails the Luhn check |
+| 400 | `unsupported_card` | `card.number` is a valid card number but not one of the test cards |
 | 400 | `idempotency_key_missing` | The `Idempotency-Key` header is missing or blank |
 | 400 | `idempotency_key_invalid` | The `Idempotency-Key` header is longer than 255 characters |
 | 404 | `payment_not_found` | No payment has the requested id |
 | 409 | `invalid_state_transition` | The payment's current status doesn't allow the requested change |
 | 422 | `idempotency_key_reused` | The `Idempotency-Key` was already used with a different body |
 | 500 | `internal_error` | Unexpected server error |
+| 502 | `processor_unavailable` | Simulated processor outage (test card `4000000000000119`). Nothing is stored. |
 
 ## Contributing
 

@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- PAY-5: `POST /payments` now processes the payment before responding and returns the resulting status (`authorized`, `failed` or `requires_action`) instead of `pending`.
+
 ### Added
 
+- PAY-5: Test cards: `4242424242424242` (authorized), `4000000000009995` (failed, `insufficient_funds`), `4000000000003220` (requires 3-D Secure), `4000000000000119` (`502 processor_unavailable`, nothing stored). Payments have a `failure_code` field. Other card numbers return `400 unsupported_card`.
 - PAY-4: Payment state machine (`pending->authorized->captured`, `pending->failed`, `authorized->voided`, `pending->requires_action->authorized|failed`); any other transition returns `409 invalid_state_transition`. Payments now include `updated_at`.
 - PAY-3: `GET /payments/{id}` returns the full payment (`200`) or `404 payment_not_found`. Tests confirm only the last 4 card digits appear in responses and console output.
 - PAY-2: `POST /payments` with validation (integer minor-unit amount, EUR/USD/GBP, Luhn-checked card number), machine-readable `400` error codes, and `Idempotency-Key` handling (same body returns the original payment, different body returns `422 idempotency_key_reused`). Only the last 4 card digits are kept.

@@ -22,10 +22,11 @@ describe('GET /payments/:id', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       id: created.body.id,
-      status: 'pending',
+      status: 'authorized',
       amount: 2500,
       currency: 'GBP',
       card: { last4: '4242' },
+      failure_code: null,
       created_at: '2026-12-22T10:00:00.000Z',
       updated_at: '2026-12-22T10:00:00.000Z',
     });
