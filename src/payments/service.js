@@ -1,6 +1,6 @@
 const crypto = require('node:crypto');
 const { ApiError } = require('../errors');
-const { assertTransition } = require('./stateMachine');
+const { assertTransition, canTransition } = require('./stateMachine');
 const { lookupTestCard } = require('./processor');
 const { systemScheduler } = require('../scheduler');
 
@@ -110,6 +110,7 @@ function createPaymentService({
       amount: input.amount,
       currency: input.currency,
       card: { last4: input.cardNumber.slice(-4) },
+      captured_amount: null,
       failure_code: null,
       redirect_url: null,
       three_ds: null,
@@ -164,7 +165,52 @@ function createPaymentService({
     });
   }
 
-  return { createPayment, getPayment, transition, completeThreeDs, onStatusChange };
+  // Everything from the status check to the update is synchronous, so concurrent capture
+  // requests are applied one at a time and only the first can succeed.
+  function capturePayment(id, amount) {
+    const payment = findPayment(id);
+    if (payment.status === 'captured') {
+      throw new ApiError(409, 'payment_already_captured', 'This payment has already been captured.');
+    }
+    if (!canTransition(payment.status, 'captured')) {
+      throw new ApiError(
+        409,
+        'invalid_state_transition',
+        `Only authorized payments can be captured. This payment is ${payment.status}.`,
+      );
+    }
+    const captureAmount = amount === undefined ? payment.amount : amount;
+    if (captureAmount > payment.amount) {
+      throw new ApiError(
+        400,
+        'amount_exceeds_authorized',
+        `The capture amount (${captureAmount}) is more than the authorized amount (${payment.amount}).`,
+      );
+    }
+    return applyTransition(payment, 'captured', { captured_amount: captureAmount });
+  }
+
+  function voidPayment(id) {
+    const payment = findPayment(id);
+    if (!canTransition(payment.status, 'voided')) {
+      throw new ApiError(
+        409,
+        'invalid_state_transition',
+        `Only authorized payments can be voided. This payment is ${payment.status}.`,
+      );
+    }
+    return applyTransition(payment, 'voided');
+  }
+
+  return {
+    createPayment,
+    getPayment,
+    transition,
+    completeThreeDs,
+    capturePayment,
+    voidPayment,
+    onStatusChange,
+  };
 }
 
 module.exports = { createPaymentService, THREE_DS_TIMEOUT_MS };
